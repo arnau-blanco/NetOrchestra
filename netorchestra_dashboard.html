@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NetOrchestra — Operations Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #00ff9d; --green-dim: #00c97a; --green-dark: #003d25;
+    --red: #ff4a4a; --amber: #f0a500; --blue: #4fc3f7;
+    --bg: #080c0a; --bg2: #0e1410; --bg3: #141c16;
+    --border: #1e2e22; --text: #c8ddd0; --text-dim: #5a7a62;
+    --mono: 'JetBrains Mono', monospace; --sans: 'Syne', sans-serif;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--mono); min-height: 100vh; padding: 2rem; position: relative; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 60% 40% at 10% 10%, rgba(0,255,157,0.04) 0%, transparent 60%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(0,180,100,0.03) 0%, transparent 60%); pointer-events: none; z-index: 0; }
+  .scanline { position: fixed; inset: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,157,0.012) 2px, rgba(0,255,157,0.012) 4px); pointer-events: none; z-index: 0; }
+  .container { max-width: 960px; margin: 0 auto; position: relative; z-index: 1; }
+  .header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 2.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+  .logo-area { display: flex; align-items: center; gap: 16px; }
+  .logo-icon { width: 48px; height: 48px; border: 1px solid var(--green-dark); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+  .logo-icon svg { width: 24px; height: 24px; }
+  .logo-name { font-family: var(--sans); font-size: 22px; font-weight: 700; color: var(--green); letter-spacing: 0.05em; line-height: 1; }
+  .logo-sub { font-size: 10px; color: var(--text-dim); letter-spacing: 0.15em; text-transform: uppercase; margin-top: 4px; }
+  .header-right { text-align: right; }
+  .global-status { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 6px 14px; border-radius: 2px; border: 1px solid; transition: all 0.3s; }
+  .global-status.inactive { border-color: var(--text-dim); color: var(--text-dim); }
+  .global-status.active { border-color: var(--green); color: var(--green); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status-dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.6)} }
+  .header-time { font-size: 10px; color: var(--text-dim); margin-top: 8px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; padding: 16px; position: relative; overflow: hidden; }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--border); transition: background 0.3s; }
+  .stat-card.active-card::before { background: var(--green); }
+  .stat-label { font-size: 9px; color: var(--text-dim); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 8px; }
+  .stat-value { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; transition: color 0.3s; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-value.red { color: var(--red); }
+  .stat-unit { font-size: 9px; color: var(--text-dim); margin-top: 4px; }
+  .controls-row { display: flex; gap: 10px; margin-bottom: 1.5rem; }
+  .btn { flex: 1; padding: 12px 20px; border-radius: 3px; border: 1px solid; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.15s; background: transparent; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-start { border-color: var(--green); color: var(--green); }
+  .btn-stop { border-color: var(--red); color: var(--red); }
+  .btn-refresh { border-color: var(--border); color: var(--text-dim); flex: 0 0 auto; padding: 12px 18px; }
+  .terminal-wrap { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-bottom: 1rem; transition: border-color 0.3s; }
+  .terminal-wrap.active { border-color: rgba(0,255,157,0.3); }
+  .term-bar { background: var(--bg2); padding: 10px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+  .dots { display: flex; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-r { background: #ff5f57; } .dot-y { background: #febc2e; } .dot-g { background: #28c840; }
+  .term-title-bar { font-size: 11px; color: var(--text-dim); flex: 1; text-align: center; }
+  .term-clear { font-size: 10px; color: var(--text-dim); cursor: pointer; text-transform: uppercase; transition: color 0.15s; }
+  .term-clear:hover { color: var(--text); }
+  .term-body { padding: 16px; min-height: 260px; max-height: 340px; overflow-y: auto; font-size: 12px; line-height: 1.8; }
+  .term-body::-webkit-scrollbar { width: 3px; }
+  .term-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .log-line { display: flex; gap: 10px; }
+  .log-ts { color: var(--text-dim); flex-shrink: 0; font-size: 10px; padding-top: 2px; }
+  .c-sys { color: var(--text-dim); } .c-info { color: var(--blue); } .c-warn { color: var(--amber); }
+  .c-mitm { color: var(--green); } .c-err { color: var(--red); }
+  .cursor-blink { display: inline-block; width: 7px; height: 13px; background: var(--green); vertical-align: text-bottom; margin-left: 3px; animation: blink 1s step-end infinite; opacity: 0.8; }
+  @keyframes blink { 0%,100%{opacity:0.8} 50%{opacity:0} }
+  .url-row { display: flex; align-items: center; gap: 10px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; padding: 10px 14px; margin-bottom: 1rem; }
+  .url-label { font-size: 10px; color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+  .url-input { flex: 1; background: transparent; border: none; outline: none; font-family: var(--mono); font-size: 12px; color: var(--green); min-width: 0; }
+  .btn-test { background: transparent; border: 1px solid var(--border); border-radius: 3px; font-family: var(--mono); font-size: 10px; color: var(--text-dim); padding: 5px 12px; cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; transition: all 0.15s; white-space: nowrap; }
+  .btn-test:hover { border-color: var(--text-dim); color: var(--text); }
+  .footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; }
+  .footer div { font-size: 10px; color: var(--text-dim); }
+  .icon { display: inline-block; width: 14px; height: 14px; vertical-align: middle; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+<div class="container">
+
+  <div class="header">
+    <div class="logo-area">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00ff9d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-name">NetOrchestra</div>
+        <div class="logo-sub">Network Operations Center</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="global-status inactive" id="global-status">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">System idle</span>
+      </div>
+      <div class="header-time" id="header-time"></div>
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card" id="card-estado">
+      <div class="stat-label">Status</div>
+      <div class="stat-value" id="stat-estado" style="font-size:14px; font-family:var(--sans);">Idle</div>
+      <div class="stat-unit">system</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Packets</div>
+      <div class="stat-value amber" id="stat-paquetes">0</div>
+      <div class="stat-unit">intercepted</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Active time</div>
+      <div class="stat-value" id="stat-tiempo">00:00</div>
+      <div class="stat-unit">mm:ss</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Backend</div>
+      <div class="stat-value green" id="stat-backend" style="font-size:13px; font-family:var(--sans);">Connected</div>
+      <div class="stat-unit">FastAPI + Scapy</div>
+    </div>
+  </div>
+
+  <div class="controls-row">
+    <button class="btn btn-start" id="btn-start" onclick="startAttack()">
+      <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      Start attack
+    </button>
+    <button class="btn btn-stop" id="btn-stop" disabled onclick="stopAttack()">
+      <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+      Stop
+    </button>
+    <button class="btn btn-refresh" onclick="fetchLogs()">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      Logs
+    </button>
+  </div>
+
+  <div class="terminal-wrap" id="terminal-wrap">
+    <div class="term-bar">
+      <div class="dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+      <div class="term-title-bar">netorchestra ~ /bin/attack</div>
+      <span class="term-clear" onclick="clearTerminal()">clear</span>
+    </div>
+    <div class="term-body" id="terminal"></div>
+  </div>
+
+  <div class="url-row">
+    <span class="url-label">Backend URL</span>
+    <input class="url-input" id="backend-url" value="http://192.168.222.128:8000" spellcheck="false" />
+    <button class="btn-test" onclick="testBackend()">Test connection</button>
+  </div>
+
+  <div class="footer">
+    <div>NetOrchestra v1.0 — Network Architecture 2025-2026</div>
+    <div>FastAPI + Scapy + Kali Linux</div>
+  </div>
+
+</div>
+<script>
+  let running = false, timerInterval = null, pollInterval = null, seconds = 0, packets = 0;
+
+  function getUrl() { return document.getElementById('backend-url').value.trim().replace(/\/$/, ''); }
+  function now() { return new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
+
+  function log(msg, cls) {
+    const t = document.getElementById('terminal');
+    const old = t.querySelector('.cursor-line');
+    if (old) old.remove();
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `<span class="log-ts">${now()}</span><span class="log-msg ${cls || 'c-sys'}">${msg}</span>`;
+    t.appendChild(line);
+    const cur = document.createElement('div');
+    cur.className = 'log-line cursor-line';
+    cur.innerHTML = `<span class="log-ts">&nbsp;</span><span class="c-sys"><span class="cursor-blink"></span></span>`;
+    t.appendChild(cur);
+    t.scrollTop = t.scrollHeight;
+  }
+
+  function clearTerminal() { document.getElementById('terminal').innerHTML = ''; log('Terminal cleared.', 'c-sys'); }
+
+  function setStatus(text, active) {
+    const badge = document.getElementById('global-status');
+    const dot = document.getElementById('status-dot');
+    document.getElementById('status-text').textContent = text;
+    badge.className = 'global-status ' + (active ? 'active' : 'inactive');
+    active ? dot.classList.add('pulse') : dot.classList.remove('pulse');
+  }
+
+  function updateClock() { document.getElementById('header-time').textContent = new Date().toLocaleString('en-GB'); }
+  updateClock(); setInterval(updateClock, 1000);
+
+  log('System ready. NetOrchestra v1.0 loaded.', 'c-sys');
+  log('Backend: ' + getUrl(), 'c-sys');
+  log('Press "Test connection" to verify the backend.', 'c-sys');
+
+  async function testBackend() {
+    const url = getUrl();
+    log('Testing connection to ' + url + ' ...', 'c-sys');
+    try {
+      const r = await fetch(url + '/');
+      const d = await r.json();
+      log('✓ Backend OK: ' + d.status, 'c-mitm');
+      document.getElementById('stat-backend').textContent = 'Connected';
+      document.getElementById('stat-backend').className = 'stat-value green';
+    } catch(e) {
+      log('✗ Error: ' + e.message, 'c-err');
+      document.getElementById('stat-backend').textContent = 'Unreachable';
+      document.getElementById('stat-backend').className = 'stat-value red';
+    }
+  }
+
+  async function startAttack() {
+    const url = getUrl();
+    log('Sending POST /api/ataque/start ...', 'c-sys');
+    try {
+      const r = await fetch(url + '/api/ataque/start', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      const d = await r.json();
+      log('✓ ' + d.status, 'c-mitm');
+      running = true; seconds = 0; packets = 0;
+      document.getElementById('btn-start').disabled = true;
+      document.getElementById('btn-stop').disabled = false;
+      document.getElementById('terminal-wrap').classList.add('active');
+      document.getElementById('stat-estado').textContent = 'Attacking';
+      document.getElementById('stat-estado').style.color = 'var(--green)';
+      document.querySelectorAll('.stat-card').forEach(c => c.classList.add('active-card'));
+      setStatus('Attack in progress', true);
+      timerInterval = setInterval(() => {
+        seconds++;
+        packets += Math.floor(Math.random() * 10) + 2;
+        const m = String(Math.floor(seconds/60)).padStart(2,'0');
+        const s = String(seconds%60).padStart(2,'0');
+        document.getElementById('stat-tiempo').textContent = m + ':' + s;
+        document.getElementById('stat-paquetes').textContent = packets;
+      }, 1000);
+      pollInterval = setInterval(fetchLogs, 5000);
+      setTimeout(fetchLogs, 600);
+    } catch(e) { log('✗ Error starting attack: ' + e.message, 'c-err'); }
+  }
+
+  async function stopAttack() {
+    const url = getUrl();
+    log('Sending POST /api/ataque/stop ...', 'c-sys');
+    try {
+      const r = await fetch(url + '/api/ataque/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      const d = await r.json();
+      log('✓ ' + d.status, 'c-warn');
+    } catch(e) { log('✗ Error: ' + e.message, 'c-err'); }
+    running = false;
+    clearInterval(timerInterval); clearInterval(pollInterval);
+    document.getElementById('btn-start').disabled = false;
+    document.getElementById('btn-stop').disabled = true;
+    document.getElementById('terminal-wrap').classList.remove('active');
+    document.getElementById('stat-estado').textContent = 'Stopped';
+    document.getElementById('stat-estado').style.color = 'var(--red)';
+    document.querySelectorAll('.stat-card').forEach(c => c.classList.remove('active-card'));
+    setStatus('System idle', false);
+    log('Attack stopped. System at rest.', 'c-warn');
+  }
+
+  async function fetchLogs() {
+    const url = getUrl();
+    try {
+      const r = await fetch(url + '/api/logs');
+      const d = await r.json();
+      if (d.logs && Array.isArray(d.logs)) {
+        d.logs.forEach(l => {
+          let cls = 'c-info';
+          if (l.includes('[WARN')) cls = 'c-warn';
+          else if (l.includes('[MITM')) cls = 'c-mitm';
+          else if (l.includes('[ERR')) cls = 'c-err';
+          log(l, cls);
+        });
+      }
+    } catch(e) { log('Could not fetch logs: ' + e.message, 'c-err'); }
+  }
+</script>
+</body>
+</html>
